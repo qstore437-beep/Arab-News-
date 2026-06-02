@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اخبار العرب</title>
+  <style>
+    body { 
+      font-family: 'Segoe UI', Arial, sans-serif; 
+      margin: 0; 
+      padding: 20px; 
+      background: #f4f4f4; 
+      color: #333; 
+      line-height: 1.7;
+    }
+    header { 
+      background: #c8102e; 
+      color: white; 
+      padding: 25px; 
+      text-align: center; 
+      border-radius: 10px; 
+    }
+    h1 { margin: 0; font-size: 2.2em; }
+    .container { 
+      max-width: 1200px; 
+      margin: 25px auto; 
+      display: grid; 
+      grid-template-columns: 1fr 1fr; 
+      gap: 25px; 
+    }
+    .section { 
+      background: white; 
+      padding: 25px; 
+      border-radius: 12px; 
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1); 
+    }
+    .news-item { 
+      margin-bottom: 20px; 
+      padding-bottom: 20px; 
+      border-bottom: 1px solid #eee; 
+    }
+    .news-item:last-child { border: none; }
+    .source { 
+      font-size: 0.9em; 
+      color: #555; 
+      margin-top: 8px; 
+    }
+    a { color: #c8102e; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button { 
+      padding: 14px 30px; 
+      background: #c8102e; 
+      color: white; 
+      border: none; 
+      border-radius: 8px; 
+      cursor: pointer; 
+      font-size: 1.1em; 
+    }
+    button:hover { background: #a00; }
+    .status { margin-top: 15px; font-size: 1em; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📰 أخبار غزة والسودان</h1>
+    <p>من مصادر عربية موثوقة • يرسل إشعارات كل 4-5 أيام</p>
+  </header>
+
+  <div style="text-align:center; margin:30px 0;">
+    <button onclick="requestNotificationPermission()">تفعيل الإشعارات</button>
+    <p class="status" id="status">اضغط الزر أعلاه لتفعيل الإشعارات</p>
+  </div>
+
+  <div class="container">
+    <div class="section">
+      <h2>🇵🇸 أخبار غزة</h2>
+      <div id="gaza-news">جاري تحميل الأخبار...</div>
+    </div>
+
+    <div class="section">
+      <h2>🇸🇩 أخبار السودان</h2>
+      <div id="sudan-news">جاري تحميل الأخبار...</div>
+    </div>
+  </div>
+
+  <script>
+    const proxy = "https://api.allorigins.win/raw?url=";
+
+    async function fetchRSS(url) {
+      try {
+        const res = await fetch(proxy + encodeURIComponent(url));
+        const text = await res.text();
+        const parser = new DOMParser();
+        const xml = parser.parseFromString(text, "text/xml");
+        
+        return Array.from(xml.querySelectorAll("item")).slice(0, 6).map(item => ({
+          title: item.querySelector("title").textContent,
+          link: item.querySelector("link").textContent,
+          desc: item.querySelector("description") ? 
+                item.querySelector("description").textContent.replace(/<[^>]+>/g, "").substring(0, 140) + "..." : ""
+        }));
+      } catch (e) {
+        console.error(e);
+        return [];
+      }
+    }
+
+    async function loadNews() {
+      // أخبار غزة والسودان من العربية (عربي كامل)
+      const arabiyaFeed = "https://www.alarabiya.net/feed/rss2/ar/arab-and-world.xml";
+      
+      const items = await fetchRSS(arabiyaFeed);
+      
+      let gazaHtml = "";
+      let sudanHtml = "";
+
+      items.forEach(item => {
+        const titleLower = item.title.toLowerCase();
+        
+        const newsHTML = `
+          <div class="news-item">
+            <a href="${item.link}" target="_blank"><strong>${item.title}</strong></a>
+            <p>${item.desc}</p>
+            <span class="source">المصدر: العربية نت</span>
+          </div>`;
+
+        if (titleLower.includes("غزة") || titleLower.includes("فلسطين") || titleLower.includes("غزة")) {
+          gazaHtml += newsHTML;
+        } else if (titleLower.includes("سودان") || titleLower.includes("السودان")) {
+          sudanHtml += newsHTML;
+        } else {
+          // إذا لم يكن محدد، نضعه في الاثنين
+          gazaHtml += newsHTML;
+          sudanHtml += newsHTML;
+        }
+      });
+
+      document.getElementById("gaza-news").innerHTML = gazaHtml || "<p>لا توجد أخبار جديدة حالياً</p>";
+      document.getElementById("sudan-news").innerHTML = sudanHtml || "<p>لا توجد أخبار جديدة حالياً</p>";
+    }
+
+    function requestNotificationPermission() {
+      if (!("Notification" in window)) {
+        alert("متصفحك لا يدعم الإشعارات");
+        return;
+      }
+
+      Notification.requestPermission().then(permission => {
+        if (permission === "granted") {
+          document.getElementById("status").innerHTML = "✅ تم تفعيل الإشعارات بنجاح!<br>سيتم إرسال أخبار مهمة كل 4-5 أيام";
+          checkAndSendNotification();
+        } else {
+          document.getElementById("status").innerHTML = "❌ تم رفض طلب الإشعارات";
+        }
+      });
+    }
+
+    async function checkAndSendNotification() {
+      const lastSent = localStorage.getItem("lastNewsNotification");
+      const now = Date.now();
+      const daysSince = (now - (lastSent || 0)) / (1000 * 60 * 60 * 24);
+
+      if (!lastSent || daysSince >= 4) {
+        const items = await fetchRSS("https://www.alarabiya.net/feed/rss2/ar/arab-and-world.xml");
+        if (items.length > 0) {
+          new Notification("📰 خبر عاجل", {
+            body: items[0].title.substring(0, 90) + "...",
+            icon: "https://www.alarabiya.net/favicon.ico"
+          });
+          localStorage.setItem("lastNewsNotification", now);
+        }
+      }
+    }
+
+    window.onload = () => {
+      loadNews();
+      setTimeout(checkAndSendNotification, 2000);
+    };
+  </script>
+</body>
+</html>
